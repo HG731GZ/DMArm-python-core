@@ -1,0 +1,3 @@
+# pyuic5 固定导入 QtGui，并把自定义控件的导入放在文件末尾。
+[lint.per-file-ignores]
+"dmarm/ui/ui_*.py" = ["E402", "F401"]

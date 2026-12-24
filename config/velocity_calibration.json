@@ -1,0 +1,42 @@
+{
+  "velocity_frame": "电机反馈码",
+  "feedback_zero_code": 2047,
+  "axes": {
+    "J1": {
+      "pmax_rad": 6.5,
+      "vmax_rad_s": 5.0,
+      "velocity_bias_codes": 0.0,
+      "velocity_deadband_codes": 2.0
+    },
+    "J2": {
+      "pmax_rad": 6.5,
+      "vmax_rad_s": 5.0,
+      "velocity_bias_codes": 0.0,
+      "velocity_deadband_codes": 2.0
+    },
+    "J3": {
+      "pmax_rad": 6.5,
+      "vmax_rad_s": 5.0,
+      "velocity_bias_codes": 0.0,
+      "velocity_deadband_codes": 2.0
+    },
+    "J4": {
+      "pmax_rad": 6.5,
+      "vmax_rad_s": 5.0,
+      "velocity_bias_codes": 0.0,
+      "velocity_deadband_codes": 6
+    },
+    "J5": {
+      "pmax_rad": 6.5,
+      "vmax_rad_s": 5.0,
+      "velocity_bias_codes": 0.0,
+      "velocity_deadband_codes": 6
+    },
+    "J6": {
+      "pmax_rad": 6.5,
+      "vmax_rad_s": 5.0,
+      "velocity_bias_codes": 0.0,
+      "velocity_deadband_codes": 6.0
+    }
+  }
+}
