@@ -14,7 +14,7 @@ CANFD_USE_TX_QUEUE = True  # CAN FD 周期发送方式，True 为队列发送，
 POSE_PERIOD_S = 0.10  # 连续读取失能姿态的轮间隔，单位 s
 UI_REFRESH_MS = 10  # 界面快照刷新间隔，单位 ms
 POSE_DISPLAY_MS = 50  # 姿态图、关节表及电机反馈的显示间隔，单位 ms
-ARM_MODEL_PATH = ARM_MODEL_URDF  # 示教器装配模型
+ARM_MODEL_PATH = ARM_MODEL_URDF  # 预览、运动学和重力补偿共用的六轴 URDF 路径
 PYTHON_SWITCH_INTERVAL_S = 0.00025  # 主进程中控制和界面线程的切换间隔，单位 s
 
 # 按 J1～J6 排列，False 关闭该轴的重力分量，重启主窗生效。
@@ -24,7 +24,7 @@ GRAVITY_GAIN = (1.0, 1.05, 1.05, 1.1, 1.05, 1.0)  # J1～J6 的电机侧重力�
 VELOCITY_CALIBRATION_ENABLED = True  # 六轴反馈速度 v 的零偏和死区开关，位置差分估速独立运行
 VELOCITY_CALIBRATION_PATH = VELOCITY_CALIBRATION_FILE  # 静止标定脚本写入，打开 CAN FD 时读取
 
-UR_HOME_RAD = (-pi / 2, -pi / 2, -pi / 2, -pi / 2, pi / 2, 0)  # DH 预设关节角，单位 rad
+UR_HOME_RAD = (-pi / 2, -pi / 2, pi / 2, -pi / 2, pi / 2, 0)  # J1～J6 预设电机角，单位 rad
 PV_SPEED_LIMIT_RAD_S = 0.5  # PV 位置指令的速度上限，单位 rad/s
 
 

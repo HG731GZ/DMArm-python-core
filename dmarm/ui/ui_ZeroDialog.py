@@ -37,7 +37,7 @@ class Ui_ZeroDialog(object):
     def retranslateUi(self, ZeroDialog):
         _translate = QtCore.QCoreApplication.translate
         ZeroDialog.setWindowTitle(_translate("ZeroDialog", "零位设定"))
-        self.instructions.setText(_translate("ZeroDialog", "将电机停在机械参考位，再选择要设零的关节。"))
+        self.instructions.setText(_translate("ZeroDialog", "将关节停在 URDF 定义的机械零位，再选择对应电机设零。"))
         self.jointBox.setPlaceholderText(_translate("ZeroDialog", "选择电机"))
         self.jointBox.setItemText(0, _translate("ZeroDialog", "J1"))
         self.jointBox.setItemText(1, _translate("ZeroDialog", "J2"))

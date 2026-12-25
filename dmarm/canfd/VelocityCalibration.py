@@ -18,7 +18,6 @@ from .DMMotor import (
 )
 from .USBCANFD import uninterrupted
 from .zlgcan import ZlgError
-from ..control.Robot_UR import Robot_UR
 
 
 SETTLE_TIME_S = 5.0  # 已持续发送空指令、预留给机械臂静置的时间，单位 s
@@ -104,11 +103,10 @@ def decode_capture(frames, motors, sample_from):
             raise ValueError(f"标定记录在 CAN 第 {can_cycle} 轮 J{node} 处的轮号或轴序不连续")
         motor = motors[node]
         feedback = motor.decode_feedback(data)
-        ratio = Robot_UR.ratio[node - 1]
         # 原始角度不折返，避免跨越 ±π 时把一个位置码的波动算成整圈。
         samples.append(Sample(round_index + 1, received - sample_from, node,
-                              feedback.velocity_code, feedback.frame_velocity / ratio,
-                              feedback.position / ratio, can_cycle, feedback.position_code))
+                              feedback.velocity_code, feedback.frame_velocity,
+                              feedback.position, can_cycle, feedback.position_code))
     return samples
 
 

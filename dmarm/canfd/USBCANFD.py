@@ -48,19 +48,17 @@ class USBCANFD:
         self.on_feedback = None
         self.joint_speed_limits = None
 
-    def set_joint_speed_limits(self, limits, motor_ratios):
-        """在启动收发进程前设置六轴关节限速（rad/s）和带符号电机传动比。"""
+    def set_joint_speed_limits(self, limits):
+        """在启动收发进程前按电机节点顺序设置六轴关节限速（rad/s）。"""
         if len(limits) != 6 or not all(isfinite(limit) and limit > 0 for limit in limits):
             raise ValueError("MIT 关节限速须按 J1～J6 填写六个正的有限值（rad/s）")
-        if len(motor_ratios) != 6 or not all(isfinite(ratio) and ratio != 0 for ratio in motor_ratios):
-            raise ValueError("电机传动比须按 J1～J6 填写六个非零有限值")
-        self.joint_speed_limits = tuple((limit, float(ratio)) for limit, ratio in zip(limits, motor_ratios))
+        self.joint_speed_limits = tuple(limits)
 
     def check_joint_speed(self, motor):
         if motor.node == 7:
             return
-        limit, ratio = self.joint_speed_limits[motor.node - 1]
-        velocity = motor.feedback.velocity / ratio
+        limit = self.joint_speed_limits[motor.node - 1]
+        velocity = motor.feedback.velocity
         if not isfinite(velocity):
             raise ZlgError(f"J{motor.node} MIT 关节实测速率无效")
         if abs(velocity) > limit:

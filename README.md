@@ -20,11 +20,25 @@ python main.py
 ## 界面和本机操作
 
 - 勾选“只听”后打开设备，仅接收报文。正常打开会读取模式、量程和电机状态。“刷新状态”会重新探测示教器。
-- 装配预览、姿态计算和重力补偿固定使用[示教器模型](ur_master_arm_compact/ur_master_arm_compact.urdf)。节点 7 离线时仍按装有示教器的质量和质心计算重力矩。
-- “连续读取失能姿态”在失能状态下更新姿态。灰色模型为装配预览，蓝色为根据六轴实测位置计算的姿态。左键拖动旋转，滚轮缩放，双击恢复视角。
+- 零位预览、实测姿态和重力补偿共用 `main.py` 的 `ARM_MODEL_PATH`。默认的[六轴模型](ur_master_arm_compact/ur_master_arm_compact.urdf)包含示教器，节点 7 离线时仍按该模型的质量和质心计算重力矩。
+- “连续读取失能姿态”在失能状态下更新姿态。灰色模型为六个电机位置均为零时的姿态，蓝色为根据六轴实测位置计算的姿态。左键拖动旋转，滚轮缩放，双击恢复视角。
 - “电机设定”保留整臂使能、失能、清错、周期收发、六轴 MIT / PV、逐轴锁定与释放、零位设定、重力补偿和回预设位。夹钳区保留 MIT / PVT 和本机测量值。夹持力由夹钳电机力矩折算，仅供显示。
-- “回预设位”会切换到六轴 PV 并移动到 `UR_HOME_RAD`，同时将重力补偿开关置为开启。补偿只作用于 MIT 轴。换入 PV 锁定时使用实测电机位置。
+- “回预设位”会切换到六轴 PV 并移动到 `UR_HOME_RAD` 指定的电机角，同时开启重力补偿开关。当前预设位依次为 −90°、−90°、+90°、−90°、+90°、0°。补偿只作用于 MIT 轴。换入 PV 锁定时使用实测电机位置。
 - **停止发送后电机仍可保持使能。** 关闭设备只释放通信通道。需要失能时使用“整臂失能”，核对各节点状态回读及收发记录。
+
+## 模型与电机坐标
+
+六轴的位置、速度、目标角和重力矩都按电机节点 J1～J6 排列。关节表角度使用度，计算接口使用 rad 和 rad/s。连续角保留实际圈数，[Robot_UR.py](dmarm/control/Robot_UR.py) 仅在交给 Pinocchio 计算时用 `pin.integrate` 构造模型配置。界面与控制线程各自持有独立的 `ArmModel` 实例。
+
+当前模型已把 J2、J4 的装配角写入关节 `origin`，J3 的局部轴为 `0 0 -1`。J3 电机角增大时，模型绕该轴正转。关节表的 J3 角度和速度与电机反馈同号，原来的回位电机目标保持不变。更换模型文件不会向电机写入零位。
+
+同类机械臂可直接更换 [main.py](main.py) 的 `ARM_MODEL_PATH` 并重启。制作 URDF 时遵循以下约定。
+
+1. 从基座到末端依次为六个单自由度转动关节，顺序对应节点 1～6。关节名和连杆名自定，允许固定连杆。
+2. 电机反馈为关节输出角。用各关节的 `origin` 定义该轴电机读数为零时的父子连杆位姿，按右手定则使 `axis` 正向与读数增大方向一致。安装角可以是任意角度。
+3. 在连杆系下定义质量、质心、惯量和外观。当前预览器使用以米为单位的二进制 STL 网格，文件路径相对于 URDF，颜色取自模型顶层的具名材质。基座为 URDF 根坐标系，末端为第六个活动关节的坐标系。
+
+换机时需单独核对电机型号及量程、实际设零位置、预设位、重力补偿倍率和速度标定。若反馈是额外减速器之前的电机转子角，需先在驱动侧完成传动换算。
 
 ## 接入其他程序
 
@@ -40,7 +54,9 @@ python main.py
 
 Windows 使用 `spawn` 创建 CAN FD 收发子进程。独立脚本启动线程的代码放在 `if __name__ == "__main__":` 下。[CanProcess.py](dmarm/canfd/CanProcess.py) 负责周期调度、指令时限和停机处理，[USBCANFD.py](dmarm/canfd/USBCANFD.py) 负责收发、模式核对和失能确认，[DMMotor.py](dmarm/canfd/DMMotor.py) 负责电机帧编解码。设备索引、时限、夹钳发送间隔和软件输出上限见 [CanConfig.py](dmarm/canfd/CanConfig.py)。
 
-[Robot_UR.py](dmarm/control/Robot_UR.py) 将电机读数转换为连续 DH 角和角速度，J3 反向，其余五轴同向。关节表角度使用度，计算接口使用 rad 和 rad/s。表中的重力矩是倍率前的电机侧模型值。[ArmController.py](dmarm/control/ArmController.py) 处理逐轴重力补偿和预设角换算。界面与控制线程各自持有独立的 `ArmModel` 实例。
+用 `Robot_UR.joint_state(feedback)` 取得六轴电机角和角速度，直接传给 `ArmModel.pose(angles, velocity)`。快照的 `T10`～`T60` 为各活动关节相对 URDF 基座的位姿。`Tau_G_Motor` 和关节表的重力矩均为倍率前的电机侧模型值。
+
+**旧版调用方迁移**　实时反馈直接使用电机读数，去掉 J3 取反和 J2、J4 装配角偏移。若目标或轨迹按本机旧版 DH 角保存，导入时只需将其中的 J3 角度转换一次符号。当前模型的位姿原点由 J1 中心移至基座底面，六个关节的 Z 坐标均比旧控制系高 0.0995 m。`T20`、`T30` 的朝向直接采用连杆系，已去掉局部 Z 轴的额外半周旋转。
 
 ### 作为 Git 子模块使用
 
@@ -59,15 +75,15 @@ model = ArmModel.from_urdf(ARM_MODEL_URDF)
 
 - `create_joint_can_bus` 接受使用方的标定文件路径。`create_raw_can_bus` 省去速度零偏校正，可指定位置估速参数和派生自 `CanSession` 的会话类。会话类定义在模块顶层，供 Windows 收发子进程导入。逐帧记录可在子进程中设置 `self.bus.on_feedback`，回调接收电机对象。
 - 派生自 `CanWorker` 的控制线程可重写 `make_snapshot` 追加状态字段，在 `cycle` 中依次调用 `refresh_cycle_feedback()`、计算目标、`send_targets(sampled_at, ...)`。可用 `expires_at` 指定更早的 `perf_counter()` 截止时刻（秒），用 `wait_applied=True` 等待本批实际收发确认。
-- 需要六轴 MIT 超速保护时，启动前调用 `bus.device.set_joint_speed_limits(limits, Robot_UR.ratio)` 设置六轴限速（rad/s），在相应批次传 `guard_mit_speed=True`。收发进程在首帧前及每帧状态反馈时核对速度，越限时递增 `bus.latest.overspeed_generation`、整批下发失能并逐轴回读。未指定的批次沿用原控制流程。
-- `ArmModel.dh6_jacobian_t(q_dh)` 返回 DH6 局部雅可比转置。
+- 需要六轴 MIT 超速保护时，启动前调用 `bus.device.set_joint_speed_limits(limits)` 设置六轴限速（rad/s），在相应批次传 `guard_mit_speed=True`。收发进程在首帧前及每帧状态反馈时核对速度，越限时递增 `bus.latest.overspeed_generation`、整批下发失能并逐轴回读。未指定的批次沿用原控制流程。
+- `ArmModel.end_jacobian_t(angles)` 返回末关节局部雅可比转置。输入为六轴电机角，矩阵的行对应电机节点，前三列对应局部力，后三列对应局部力矩。
 
 ### 扩展六轴控制
 
 - 每次回读电机量程后，可按轴调用 `bounds = motor.torque_bounds(limit)` 计算向内取整的 MIT 力矩码区间。`limit` 是正的电机侧总力矩上限（N·m），不得超过电机软件输出上限。零增益控制用 `motor.encode_mit(0, 0, torque, 0, 0, torque_bounds=bounds)` 限制包含前馈的总指令。省略关键字时沿用电机原有输出范围。`encode_mit_offset(base_torque, offset, offset_limit)` 仍限制相对基础力矩的增量。
 - 在控制线程确认六轴反馈后调用 `current_joint_sample()`，可读取同一轮 `JointSample`。按 J1～J6 排列的 `feedback` 和 `times` 分别保存电机反馈和主机接收时刻（s）。`sampled_at` 为收齐时刻，`oldest_at` 为最早反馈时刻。逐轴积分用各自的时间差，整批指令有效期从 `oldest_at` 起算。
 - `latest_state()` 默认用较新的已确认收发结果刷新运动数据。若业务状态与指令必须保持同批，可在派生线程中重写 `allow_latest_motion(state)` 并在相应阶段返回 `False`。原有的指令过期和示教器反馈时限检查仍生效。
-- `ArmController.checked_motor_targets(angles, motors)` 将六轴 DH 角（rad）换算成按节点编号索引的电机位置并核对量程。`ArmController.motor_gravity(angles)` 根据同一组 DH 角返回应用逐轴开关和倍率后的电机重力矩（N·m）。
+- [ArmController.py](dmarm/control/ArmController.py) 中的 `checked_motor_targets(angles, motors)` 逐轴核对目标电机角（rad）与量程，返回按节点编号索引的电机位置。`motor_gravity(angles)` 根据同一组电机角返回应用逐轴开关和倍率后的电机重力矩（N·m）。
 
 ### 复用本机主窗
 

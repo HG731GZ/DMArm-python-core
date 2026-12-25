@@ -603,7 +603,7 @@ QHeaderView::section { background: #eaf0f3; padding: 4px; border: none; color: #
 (°)</string>
             </property>
             <property name="toolTip">
-             <string>主端 DH 关节角由电机位置按带符号传动比换算，越过 ±180° 时保留实际角度。</string>
+             <string>关节角与电机反馈的零位和正方向一致，越过 ±180° 时保留实际角度。</string>
             </property>
            </column>
            <column>
@@ -945,7 +945,7 @@ QHeaderView::section { background: #eaf0f3; padding: 4px; border: none; color: #
             <string>开启重力补偿</string>
            </property>
            <property name="toolTip">
-            <string>重力补偿固定使用示教器装配模型。开启后，MIT 关节从下一个发送周期起输出重力补偿。切到 PV 后保留开关状态。</string>
+            <string>重力补偿使用当前 URDF 的质量和质心。开启后，MIT 关节从下一个发送周期起输出重力补偿。切到 PV 后保留开关状态。</string>
            </property>
            <property name="enabled">
             <bool>false</bool>
@@ -1236,7 +1236,7 @@ QHeaderView::section { background: #eaf0f3; padding: 4px; border: none; color: #
            <item>
             <widget class="QLabel" name="assemblyPreviewLabel">
              <property name="text">
-              <string>装配零位预览 · 等待姿态数据</string>
+              <string>电机零位预览 · 等待姿态数据</string>
              </property>
              <property name="alignment">
               <set>Qt::AlignRight|Qt::AlignVCenter</set>
@@ -1260,7 +1260,7 @@ QHeaderView::section { background: #eaf0f3; padding: 4px; border: none; color: #
             </size>
            </property>
            <property name="toolTip">
-            <string>始终显示示教器装配。左键拖动旋转，滚轮缩放，双击恢复视角。世界坐标系位于基座底面，末端坐标系位于 DH6。</string>
+            <string>显示当前 URDF 的基座和末端坐标系。左键拖动旋转，滚轮缩放，双击恢复视角。</string>
            </property>
           </widget>
          </item>

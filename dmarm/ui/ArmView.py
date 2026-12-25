@@ -1,4 +1,4 @@
-"""绘制机械臂装配、实测姿态和基座世界系、DH6 坐标轴。"""
+"""绘制机械臂零位、实测姿态和基座、末关节坐标轴。"""
 
 from itertools import product
 from math import cos, radians, sin
@@ -79,10 +79,10 @@ class ArmView(QtWidgets.QOpenGLWidget):
         self.drag_pos = QtCore.QPoint()
         self.reset_camera()
 
-    def set_model(self, urdf_path, assembly):
-        """在 OpenGL 初始化前载入示教器装配和零位姿态。"""
-        self.arm = ArmMesh(urdf_path)
-        self.assembly = assembly
+    def set_model(self, urdf_path, arm_model):
+        """在 OpenGL 初始化前载入同一 URDF 的外观和电机零位姿态。"""
+        self.arm = ArmMesh(urdf_path, arm_model.model)
+        self.assembly = arm_model.assembly
 
     def initializeGL(self):
         profile = QtGui.QOpenGLVersionProfile()
@@ -144,7 +144,7 @@ class ArmView(QtWidgets.QOpenGLWidget):
         view = np.eye(4)
         view[:3, :3] = (right, np.cross(back, right), back)
 
-        # 包围盒与三轴端点共同取景，旋转后也保留完整的基座和示教器。
+        # 包围盒与三轴端点共同取景，旋转后也保留完整的基座和末端。
         points = [pose[:3, 3] + length * pose[:3, :3].T for pose, length in axes]
         corners = self.boxes @ poses.transpose(0, 2, 1)
         points.append(corners[:, :, :3].reshape(-1, 3))
@@ -159,9 +159,10 @@ class ArmView(QtWidgets.QOpenGLWidget):
         return view, projection
 
     def paintGL(self):
-        poses = self.assembly if self.master is None else self.master.cad_poses
+        joints = self.assembly if self.master is None else self.master.cad_poses
+        poses = joints[self.arm.joint_ids]
         tint = PREVIEW_TINT if self.master is None else MASTER_TINT
-        axes = ((self.assembly[0], WORLD_AXES_M), (poses[-1], END_AXES_M))
+        axes = ((joints[0], WORLD_AXES_M), (joints[-1], END_AXES_M))
         view, projection = self.camera_matrices(poses, axes)
         gl = self.gl
         gl.glClearColor(.953, .969, .976, 1)

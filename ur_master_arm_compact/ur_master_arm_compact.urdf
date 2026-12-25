@@ -1,8 +1,6 @@
-<?xml version='1.0' encoding='utf8'?>
+<?xml version="1.0" encoding="UTF-8"?>
 <robot name="ur_master_arm_compact">
-  <mujoco>
-    <compiler meshdir="meshes" strippath="true" discardvisual="false" fusestatic="false" balanceinertia="false" />
-  </mujoco>
+  <!-- 六个关节按电机节点顺序排列。零位对应电机位置为零，轴正向对应反馈角增大。 -->
   <link name="base_link">
     <inertial>
       <origin xyz="1.3554250101467e-08 7.1916216075166e-05 0.030654628085908" rpy="0 0 0" />
@@ -163,7 +161,7 @@
   <joint name="joint2" type="continuous">
     <parent link="DH1" />
     <child link="DH2" />
-    <origin xyz="0 0 0" rpy="1.5707963267949 -1.5707963267949 0" />
+    <origin xyz="0 0 0" rpy="-1.5707963267948966 0 3.141592653589793" />
     <axis xyz="0 0 1" />
   </joint>
   <link name="DH3">
@@ -242,7 +240,7 @@
     <parent link="DH2" />
     <child link="DH3" />
     <origin xyz="0.202 0 0" rpy="0 0 0" />
-    <axis xyz="0 0 1" />
+    <axis xyz="0 0 -1" />
   </joint>
   <link name="DH4">
     <inertial>
@@ -306,7 +304,7 @@
   <joint name="joint4" type="continuous">
     <parent link="DH3" />
     <child link="DH4" />
-    <origin xyz="0.192 0 0.0634" rpy="0 0 1.5707963267949" />
+    <origin xyz="0.192 0 0.0634" rpy="0 0 3.141592653589793" />
     <axis xyz="0 0 1" />
   </joint>
   <link name="DH5">

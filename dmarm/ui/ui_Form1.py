@@ -669,7 +669,7 @@ class Ui_Form1(object):
         item = self.anglesTable.horizontalHeaderItem(1)
         item.setText(_translate("Form1", "关节角度\n"
 "(°)"))
-        item.setToolTip(_translate("Form1", "主端 DH 关节角由电机位置按带符号传动比换算，越过 ±180° 时保留实际角度。"))
+        item.setToolTip(_translate("Form1", "关节角与电机反馈的零位和正方向一致，越过 ±180° 时保留实际角度。"))
         item = self.anglesTable.horizontalHeaderItem(2)
         item.setText(_translate("Form1", "关节速度\n"
 "(rad/s)"))
@@ -753,7 +753,7 @@ class Ui_Form1(object):
         self.pvButton.setText(_translate("Form1", "六轴 PV"))
         self.pvButton.setToolTip(_translate("Form1", "周期发送中切到 PV，按切换瞬间的实测关节位置持位。"))
         self.gravityButton.setText(_translate("Form1", "开启重力补偿"))
-        self.gravityButton.setToolTip(_translate("Form1", "重力补偿固定使用示教器装配模型。开启后，MIT 关节从下一个发送周期起输出重力补偿。切到 PV 后保留开关状态。"))
+        self.gravityButton.setToolTip(_translate("Form1", "重力补偿使用当前 URDF 的质量和质心。开启后，MIT 关节从下一个发送周期起输出重力补偿。切到 PV 后保留开关状态。"))
         self.lockJ1.setText(_translate("Form1", "J1 锁定"))
         self.lockJ2.setText(_translate("Form1", "J2 锁定"))
         self.lockJ3.setText(_translate("Form1", "J3 锁定"))
@@ -787,8 +787,8 @@ class Ui_Form1(object):
         self.poseGroup.setTitle(_translate("Form1", "机械臂姿态"))
         self.masterLegend.setStyleSheet(_translate("Form1", "QLabel:enabled { color: #206b89; }"))
         self.masterLegend.setText(_translate("Form1", "● 实测姿态"))
-        self.assemblyPreviewLabel.setText(_translate("Form1", "装配零位预览 · 等待姿态数据"))
-        self.armView.setToolTip(_translate("Form1", "始终显示示教器装配。左键拖动旋转，滚轮缩放，双击恢复视角。世界坐标系位于基座底面，末端坐标系位于 DH6。"))
+        self.assemblyPreviewLabel.setText(_translate("Form1", "电机零位预览 · 等待姿态数据"))
+        self.armView.setToolTip(_translate("Form1", "显示当前 URDF 的基座和末端坐标系。左键拖动旋转，滚轮缩放，双击恢复视角。"))
         self.trackPose.setText(_translate("Form1", "连续读取失能姿态"))
         self.axesLegend.setText(_translate("Form1", "世界 / 末端　<b style=\"color:#b33c32\">X</b>　<b style=\"color:#25763f\">Y</b>　<b style=\"color:#345db2\">Z</b>"))
         self.monitorGroup.setTitle(_translate("Form1", "CAN FD 收发记录"))

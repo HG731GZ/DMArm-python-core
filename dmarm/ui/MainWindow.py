@@ -22,7 +22,7 @@ class MainWindow(QtWidgets.QMainWindow):
         ui.setupUi(self)
         self.limits_warning.connect(self.show_limits_warning, QtCore.Qt.QueuedConnection)
         self.arm_model = ArmModel.from_urdf(model_path)
-        ui.armView.set_model(model_path, self.arm_model.assembly)
+        ui.armView.set_model(model_path, self.arm_model)
         self.last_feedback = None
         self.display_state = None
         self.worker = None
