@@ -945,7 +945,7 @@ QHeaderView::section { background: #eaf0f3; padding: 4px; border: none; color: #
             <string>开启重力补偿</string>
            </property>
            <property name="toolTip">
-            <string>开启后，MIT 关节从下一个发送周期起输出重力补偿。切到 PV 后保留开关状态。</string>
+            <string>重力补偿固定使用示教器装配模型。开启后，MIT 关节从下一个发送周期起输出重力补偿。切到 PV 后保留开关状态。</string>
            </property>
            <property name="enabled">
             <bool>false</bool>
@@ -1260,7 +1260,7 @@ QHeaderView::section { background: #eaf0f3; padding: 4px; border: none; color: #
             </size>
            </property>
            <property name="toolTip">
-            <string>左键拖动旋转，滚轮缩放，双击恢复视角。世界坐标系位于基座底面，末端坐标系位于 DH6。</string>
+            <string>始终显示示教器装配。左键拖动旋转，滚轮缩放，双击恢复视角。世界坐标系位于基座底面，末端坐标系位于 DH6。</string>
            </property>
           </widget>
          </item>

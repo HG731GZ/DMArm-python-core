@@ -19,7 +19,8 @@ python main.py
 
 ## 界面和本机操作
 
-- 勾选“只听”后打开设备，仅接收报文。正常打开会读取模式、量程和电机状态。“刷新状态”会重新探测示教器。未接示教器时使用双力手柄装配。
+- 勾选“只听”后打开设备，仅接收报文。正常打开会读取模式、量程和电机状态。“刷新状态”会重新探测示教器。
+- 装配预览、姿态计算和重力补偿固定使用[示教器模型](ur_master_arm_compact/ur_master_arm_compact.urdf)。节点 7 离线时仍按装有示教器的质量和质心计算重力矩。
 - “连续读取失能姿态”在失能状态下更新姿态。灰色模型为装配预览，蓝色为根据六轴实测位置计算的姿态。左键拖动旋转，滚轮缩放，双击恢复视角。
 - “电机设定”保留整臂使能、失能、清错、周期收发、六轴 MIT / PV、逐轴锁定与释放、零位设定、重力补偿和回预设位。夹钳区保留 MIT / PVT 和本机测量值。夹持力由夹钳电机力矩折算，仅供显示。
 - “回预设位”会切换到六轴 PV 并移动到 `UR_HOME_RAD`，同时将重力补偿开关置为开启。补偿只作用于 MIT 轴。换入 PV 锁定时使用实测电机位置。
@@ -39,7 +40,7 @@ python main.py
 
 Windows 使用 `spawn` 创建 CAN FD 收发子进程。独立脚本启动线程的代码放在 `if __name__ == "__main__":` 下。[CanProcess.py](dmarm/canfd/CanProcess.py) 负责周期调度、指令时限和停机处理，[USBCANFD.py](dmarm/canfd/USBCANFD.py) 负责收发、模式核对和失能确认，[DMMotor.py](dmarm/canfd/DMMotor.py) 负责电机帧编解码。设备索引、时限、夹钳发送间隔和软件输出上限见 [CanConfig.py](dmarm/canfd/CanConfig.py)。
 
-[Robot_UR.py](dmarm/control/Robot_UR.py) 将电机读数转换为连续 DH 角和角速度，J3 反向，其余五轴同向。关节表角度使用度，计算接口使用 rad 和 rad/s。表中的重力矩是倍率前的电机侧模型值。[ArmController.py](dmarm/control/ArmController.py) 处理逐轴重力补偿和预设角换算。界面与控制线程分别持有各自的 `ArmModels` 计算数据。
+[Robot_UR.py](dmarm/control/Robot_UR.py) 将电机读数转换为连续 DH 角和角速度，J3 反向，其余五轴同向。关节表角度使用度，计算接口使用 rad 和 rad/s。表中的重力矩是倍率前的电机侧模型值。[ArmController.py](dmarm/control/ArmController.py) 处理逐轴重力补偿和预设角换算。界面与控制线程各自持有独立的 `ArmModel` 实例。
 
 ## 维护
 

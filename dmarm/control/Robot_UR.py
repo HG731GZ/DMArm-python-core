@@ -3,8 +3,6 @@
 import numpy as np
 import pinocchio as pin
 
-from dmarm import ARM_MODEL_URDFS
-
 
 # CAD 装配零位对应的控制侧 DH 角，按 J1～J6 排列，单位 rad。
 ASSEMBLY_DH_RAD = np.array((0, -np.pi / 2, 0, -np.pi / 2, 0, 0))
@@ -50,7 +48,7 @@ class Robot_UR:
 
 
 class ArmModel:
-    """共享已初始化的模型。每个调用线程持有独立的 Pinocchio Data。"""
+    """每个计算线程独立持有示教器装配模型和 Pinocchio 计算数据。"""
 
     @classmethod
     def from_urdf(cls, path):
@@ -61,7 +59,8 @@ class ArmModel:
         model.gravity.linear = np.array((0., 0., -9.80665))
         self.neutral = pin.neutral(model)
         self.frame_ids = [model.getFrameId(name, pin.BODY) for name in CAD_LINKS]
-        self.assembly = self._cad_poses(self.neutral, model.createData())
+        self.data = model.createData()
+        self.assembly = self._cad_poses(self.neutral)
         self.control_from_world = np.linalg.inv(self.assembly[1])
         # J2、J3 的控制 DH 系相对 CAD 连杆绕局部 Z 轴转半周。
         self.cad_from_dh = np.repeat(np.eye(4)[None], 6, axis=0)
@@ -70,41 +69,26 @@ class ArmModel:
     def configuration(self, q_dh):
         return pin.integrate(self.model, self.neutral, q_dh - ASSEMBLY_DH_RAD)
 
-    def _cad_poses(self, config, data):
-        pin.framesForwardKinematics(self.model, data, config)
-        placements = data.oMf
+    def _cad_poses(self, config):
+        pin.framesForwardKinematics(self.model, self.data, config)
+        placements = self.data.oMf
         return np.stack([placements[i].homogeneous for i in self.frame_ids])
 
-    def _link_poses(self, config, data):
-        cad_poses = self._cad_poses(config, data)
+    def _link_poses(self, config):
+        cad_poses = self._cad_poses(config)
         return self.control_from_world @ cad_poses[1:] @ self.cad_from_dh, cad_poses
 
-    def _motor_gravity(self, config, data):
-        return pin.computeGeneralizedGravity(self.model, data, config) / Robot_UR.ratio
+    def _motor_gravity(self, config):
+        return pin.computeGeneralizedGravity(self.model, self.data, config) / Robot_UR.ratio
 
-    def motor_gravity(self, q_dh, data):
+    def motor_gravity(self, q_dh):
         """由本拍 DH 角求六轴倍率前的电机抗重力矩，单位 N·m。"""
-        return self._motor_gravity(self.configuration(q_dh), data)
+        return self._motor_gravity(self.configuration(q_dh))
 
-    def pose(self, q_dh, dq_dh, data):
+    def pose(self, q_dh, dq_dh):
         """从同一配置取得 CAD 世界位姿、控制 DH 位姿及电机力矩的独立快照。"""
         angles = Robot_UR._joint_angles(q_dh)
         config = self.configuration(angles)
-        transforms, cad_poses = self._link_poses(config, data)
+        transforms, cad_poses = self._link_poses(config)
         return Robot_UR(angles, np.array(dq_dh, copy=True), transforms, cad_poses,
-                        self._motor_gravity(config, data))
-
-
-class ArmModels:
-    """预加载两种末端装配，每个计算线程独立持有一组模型和计算数据。"""
-
-    def __init__(self, paths=ARM_MODEL_URDFS):
-        self.paths = paths
-        self.models = {attached: ArmModel.from_urdf(path) for attached, path in paths.items()}
-        self.data = {attached: arm.model.createData() for attached, arm in self.models.items()}
-
-    def motor_gravity(self, q, attached):
-        return self.models[attached].motor_gravity(q, self.data[attached])
-
-    def pose(self, q, dq, attached):
-        return self.models[attached].pose(q, dq, self.data[attached])
+                        self._motor_gravity(config))

@@ -6,7 +6,7 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 
 from dmarm.canfd.CanConfig import CANFD_CHANNEL_INDEX, CANFD_DEVICE_INDEX
 from dmarm.canfd.CanWorker import ALL, JOINTS
-from dmarm.control.Robot_UR import ArmModels, Robot_UR
+from dmarm.control.Robot_UR import ArmModel, Robot_UR
 from .ui_Form1 import Ui_Form1
 from .ui_ZeroDialog import Ui_ZeroDialog
 
@@ -14,14 +14,15 @@ from .ui_ZeroDialog import Ui_ZeroDialog
 class MainWindow(QtWidgets.QMainWindow):
     limits_warning = QtCore.pyqtSignal(str)
 
-    def __init__(self, create_worker, model_paths, refresh_ms, display_ms):
+    def __init__(self, create_worker, model_path, refresh_ms, display_ms):
         super().__init__()
         self.create_worker = create_worker
         self.ui = ui = Ui_Form1()
         ui.setupUi(self)
         self.limits_warning.connect(self.show_limits_warning, QtCore.Qt.QueuedConnection)
-        self.arm_models = ArmModels(model_paths)
-        self.set_display_model(False)
+        self.arm_model = ArmModel.from_urdf(model_path)
+        ui.armView.set_model(model_path, self.arm_model.assembly)
+        self.last_feedback = None
         self.display_state = None
         self.worker = None
         self.closing_window = False
@@ -60,11 +61,6 @@ class MainWindow(QtWidgets.QMainWindow):
         self.zero_dialog.accepted.connect(self.set_selected_zero)
         self.tool_fields = (ui.toolValue0, ui.toolValue1, ui.toolValue2, ui.toolValue3,
                             ui.toolValue4, ui.toolValue5, ui.toolValue6, ui.toolValue7)
-
-    def set_display_model(self, attached):
-        self.pendant_connected = attached
-        self.ui.armView.set_model(self.arm_models.paths[attached], self.arm_models.models[attached].assembly)
-        self.last_feedback = None
 
     def toggle_device(self):
         if self.worker is None:
@@ -121,9 +117,6 @@ class MainWindow(QtWidgets.QMainWindow):
         state, messages = worker.snapshot()
         self.display_state = state
         alive = worker.is_alive()
-        attached = alive and state.opened and state.pendant_connected
-        if attached != self.pendant_connected:
-            self.set_display_model(attached)
         if messages:
             self.ui.frameLog.appendPlainText("\n".join(messages))
         self.ui.rxCount.setText(f"TX {state.tx}  RX {state.rx}  失败 {state.failed}")
@@ -200,7 +193,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def show_feedback(self, motors):
         joints = [fb for _, fb in motors[:6]]
-        model = self.arm_models.pose(*Robot_UR.joint_state(joints), self.pendant_connected) if all(joints) else None
+        model = self.arm_model.pose(*Robot_UR.joint_state(joints)) if all(joints) else None
         view = self.ui.armView
         view.master = model
         self.ui.masterLegend.setEnabled(model is not None)

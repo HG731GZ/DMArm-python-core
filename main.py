@@ -3,18 +3,18 @@
 from math import pi
 import sys
 
-from dmarm import ARM_MODEL_URDFS
+from dmarm import PROJECT_DIR
 from dmarm.canfd.CanConfig import VELOCITY_CALIBRATION_FILE, create_joint_can_bus
 from dmarm.canfd.CanWorker import CanWorker
 from dmarm.control.ArmController import ArmController
-from dmarm.control.Robot_UR import ArmModels
+from dmarm.control.Robot_UR import ArmModel
 
 
 CANFD_USE_TX_QUEUE = True  # CAN FD 周期发送方式，True 为队列发送，False 为直接批发
 POSE_PERIOD_S = 0.10  # 连续读取失能姿态的轮间隔，单位 s
 UI_REFRESH_MS = 10  # 界面快照刷新间隔，单位 ms
 POSE_DISPLAY_MS = 50  # 姿态图、关节表及电机反馈的显示间隔，单位 ms
-ARM_MODEL_PATHS = ARM_MODEL_URDFS  # 按示教器连接状态选用的主端 URDF
+ARM_MODEL_PATH = PROJECT_DIR / "ur_master_arm_compact" / "ur_master_arm_compact.urdf"  # 示教器装配模型
 PYTHON_SWITCH_INTERVAL_S = 0.00025  # 主进程中控制和界面线程的切换间隔，单位 s
 
 # 按 J1～J6 排列，False 关闭该轴的重力分量，重启主窗生效。
@@ -35,7 +35,7 @@ def create_can_bus(*, raw_velocity=False):
 
 def create_worker(*, listen_only, limits_warning):
     """按本项目参数构建控制线程。调用 start() 才会打开设备，量程差异通过回调报告。"""
-    controller = ArmController(UR_HOME_RAD, GRAVITY_GAIN, GRAVITY_AXES, arm_models=ArmModels(ARM_MODEL_PATHS))
+    controller = ArmController(UR_HOME_RAD, GRAVITY_GAIN, GRAVITY_AXES, arm_model=ArmModel.from_urdf(ARM_MODEL_PATH))
     return CanWorker(
         create_can_bus(), listen_only, speed_limit=PV_SPEED_LIMIT_RAD_S, pose_period=POSE_PERIOD_S,
         queued_cycles=CANFD_USE_TX_QUEUE, controller=controller, limits_warning=limits_warning,
@@ -51,7 +51,7 @@ def main():
     sys.setswitchinterval(PYTHON_SWITCH_INTERVAL_S)
     app = QtWidgets.QApplication(sys.argv)
     try:
-        window = MainWindow(create_worker, ARM_MODEL_PATHS, UI_REFRESH_MS, POSE_DISPLAY_MS)
+        window = MainWindow(create_worker, ARM_MODEL_PATH, UI_REFRESH_MS, POSE_DISPLAY_MS)
     except (OSError, ValueError) as error:
         QtWidgets.QMessageBox.critical(None, "机械臂控制启动失败", str(error))
         return 1

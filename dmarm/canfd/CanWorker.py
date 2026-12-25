@@ -317,7 +317,7 @@ class CanWorker(Thread):
         if not mit_nodes:
             return
         feedback = tuple(motors[n].feedback for n in JOINTS)
-        gravity = self.controller.gravity_commands(feedback, self.pendant_connected)
+        gravity = self.controller.gravity_commands(feedback)
         for node in mit_nodes:
             motor = motors[node]
             torque = max(-motor.output_limit, min(motor.output_limit, gravity[node - 1]))

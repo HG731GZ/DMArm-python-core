@@ -13,9 +13,9 @@ def six_values(name, values):
 
 
 class ArmController:
-    def __init__(self, home, gravity_gain, gravity_axes, *, arm_models):
+    def __init__(self, home, gravity_gain, gravity_axes, *, arm_model):
         self.home = six_values("预设角", home)
-        self.arm_models = arm_models
+        self.arm_model = arm_model
         self.gravity_gain = six_values("重力补偿倍率", gravity_gain)
         self.gravity_axes = six_values("重力补偿轴", gravity_axes)
         self.gravity_on = False
@@ -32,6 +32,6 @@ class ArmController:
     def motor_targets(angles):
         return dict(enumerate(angles / Robot_UR.ratio, 1))
 
-    def gravity_commands(self, feedback, pendant_connected):
+    def gravity_commands(self, feedback):
         angles = Robot_UR.motor2dh([f.position for f in feedback])
-        return self.arm_models.motor_gravity(angles, pendant_connected) * self.gravity_gain * self.gravity_axes
+        return self.arm_model.motor_gravity(angles) * self.gravity_gain * self.gravity_axes

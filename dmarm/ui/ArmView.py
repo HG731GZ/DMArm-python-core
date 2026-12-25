@@ -80,12 +80,9 @@ class ArmView(QtWidgets.QOpenGLWidget):
         self.reset_camera()
 
     def set_model(self, urdf_path, assembly):
-        """在下一次绘制时上传当前末端装配的网格。"""
+        """在 OpenGL 初始化前载入示教器装配和零位姿态。"""
         self.arm = ArmMesh(urdf_path)
-        self.mesh_changed = True
         self.assembly = assembly
-        self.master = None
-        self.update()
 
     def initializeGL(self):
         profile = QtGui.QOpenGLVersionProfile()
@@ -108,11 +105,11 @@ class ArmView(QtWidgets.QOpenGLWidget):
 
         self.buffer = QtGui.QOpenGLBuffer(QtGui.QOpenGLBuffer.VertexBuffer)
         self.buffer.create()
-        self.mesh_changed = True
+        self.upload_mesh()
         self.context().aboutToBeDestroyed.connect(self.release_gl)
 
     def upload_mesh(self):
-        # 装配切换时更新静态顶点缓冲、绘制范围和取景包围盒。
+        # 为当前 OpenGL 上下文创建静态顶点缓冲、绘制范围和取景包围盒。
         blocks = list(self.arm.vertex_blocks())
         boxes = []
         for block in blocks:
@@ -133,7 +130,6 @@ class ArmView(QtWidgets.QOpenGLWidget):
         self.buffer.bind()
         self.buffer.allocate(sip.voidptr(data.ctypes.data), data.nbytes)
         self.buffer.release()
-        self.mesh_changed = False
 
     def release_gl(self):
         self.makeCurrent()
@@ -163,8 +159,6 @@ class ArmView(QtWidgets.QOpenGLWidget):
         return view, projection
 
     def paintGL(self):
-        if self.mesh_changed:
-            self.upload_mesh()
         poses = self.assembly if self.master is None else self.master.cad_poses
         tint = PREVIEW_TINT if self.master is None else MASTER_TINT
         axes = ((self.assembly[0], WORLD_AXES_M), (poses[-1], END_AXES_M))
