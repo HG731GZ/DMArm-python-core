@@ -1,0 +1,2 @@
+# 设备配置检出时使用 LF，避免写回时仅因换行符变化而显示修改。
+/vendor/zlgcan_x64/kerneldlls/devices_property/usbcanfd-100u.xml text eol=lf
