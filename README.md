@@ -69,6 +69,10 @@ model = ArmModel.from_urdf(ARM_MODEL_URDF)
 - `latest_state()` 默认用较新的已确认收发结果刷新运动数据。若业务状态与指令必须保持同批，可在派生线程中重写 `allow_latest_motion(state)` 并在相应阶段返回 `False`。原有的指令过期和示教器反馈时限检查仍生效。
 - `ArmController.checked_motor_targets(angles, motors)` 将六轴 DH 角（rad）换算成按节点编号索引的电机位置并核对量程。`ArmController.motor_gravity(angles)` 根据同一组 DH 角返回应用逐轴开关和倍率后的电机重力矩（N·m）。
 
+### 复用本机主窗
+
+使用相同本机控件的项目可继承 [MainWindow](dmarm/ui/MainWindow.py)，将 `form_class` 指向自己的 `Ui_Form1`。设备开关、零位对话框、三维模型、状态表和定时刷新由基类处理。扩展窗口可在 `start_worker()` 启动前读取控制参数，通过 `refresh_motion_controls()` 更新操作权限，并在 `show_commands()` 中按同一份快照追加显示列。
+
 ## 维护
 
 - 修改 [Form1.ui](dmarm/ui/Form1.ui) 或 [ZeroDialog.ui](dmarm/ui/ZeroDialog.ui) 后，在根目录用当前解释器运行 `python tools/generate_ui.py`，再调整窗口绑定。

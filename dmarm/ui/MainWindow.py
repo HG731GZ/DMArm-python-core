@@ -4,20 +4,21 @@ from math import degrees
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 
-from dmarm.canfd.CanConfig import CANFD_CHANNEL_INDEX, CANFD_DEVICE_INDEX
-from dmarm.canfd.CanWorker import ALL, JOINTS
-from dmarm.control.Robot_UR import ArmModel, Robot_UR
+from ..canfd.CanConfig import CANFD_CHANNEL_INDEX, CANFD_DEVICE_INDEX
+from ..canfd.CanWorker import ALL, JOINTS
+from ..control.Robot_UR import ArmModel, Robot_UR
 from .ui_Form1 import Ui_Form1
 from .ui_ZeroDialog import Ui_ZeroDialog
 
 
 class MainWindow(QtWidgets.QMainWindow):
+    form_class = Ui_Form1
     limits_warning = QtCore.pyqtSignal(str)
 
     def __init__(self, create_worker, model_path, refresh_ms, display_ms):
         super().__init__()
         self.create_worker = create_worker
-        self.ui = ui = Ui_Form1()
+        self.ui = ui = self.form_class()
         ui.setupUi(self)
         self.limits_warning.connect(self.show_limits_warning, QtCore.Qt.QueuedConnection)
         self.arm_model = ArmModel.from_urdf(model_path)
@@ -102,6 +103,9 @@ class MainWindow(QtWidgets.QMainWindow):
         except (OSError, ValueError) as error:
             self.ui.controlStatus.setText(f"参数错误：{error}")
             return
+        self.start_worker()
+
+    def start_worker(self):
         self.worker.start()
         self.timer.start()
         self.display_timer.start()
@@ -115,6 +119,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if worker is None:
             return
         state, messages = worker.snapshot()
+        previous = self.display_state
         self.display_state = state
         alive = worker.is_alive()
         if messages:
@@ -137,26 +142,17 @@ class MainWindow(QtWidgets.QMainWindow):
         ui.enableButton.setEnabled(idle and state.coherent and state.verified == state.active_nodes)
         ui.clearButton.setEnabled(idle)
         ui.disableButton.setEnabled(control)
-        ui.sendButton.setText("停止发送" if state.streaming else "开始发送")
         ui.sendButton.setEnabled((control and state.streaming) or (ready and state.owned == state.active_nodes))
         powered = ready and state.coherent and state.owned == state.active_nodes
-        for btn in (ui.mitButton, ui.pvButton):
-            btn.setEnabled((idle and set(JOINTS) <= state.verified) or powered)
         can_zero = ready and state.coherent and state.first_read and not (state.streaming or state.tracking)
         ui.zeroButton.setEnabled(can_zero)
         if self.zero_dialog.isVisible() and not can_zero:
             self.zero_dialog.reject()
         active = ready and state.streaming and state.coherent
         six_active = active and set(JOINTS) <= state.owned
-        modes = [mode for mode, _ in state.motors[:6]]
-        ui.gravityButton.setEnabled(six_active)
-        ui.gravityButton.setText("关闭重力补偿" if state.gravity else "开启重力补偿")
-        ui.homeButton.setEnabled(six_active)
+        self.refresh_motion_controls(previous, idle=idle, powered=powered, six_active=six_active)
         for button in (ui.toolMitButton, ui.toolPvtButton):
             button.setEnabled(idle and 7 in state.verified)
-        for node, button, mode in zip(JOINTS, self.lock_buttons, modes):
-            button.setEnabled(powered and mode in ("MIT", "PV"))
-            button.setText(f"J{node} 释放" if mode == "PV" and node in state.owned else f"J{node} 锁定")
         if alive and state.uncertain:
             ui.deviceStatus.setText("失能未确认")
         elif state.faulted:
@@ -177,6 +173,22 @@ class MainWindow(QtWidgets.QMainWindow):
             if self.closing_window:
                 QtCore.QTimer.singleShot(0, self.close)
 
+    def refresh_motion_controls(self, previous, *, idle, powered, six_active):
+        """基于本次快照更新运动控件，扩展窗口可对照上一份快照处理状态切换。"""
+        self.set_motion_buttons(idle=idle, powered=powered, six_active=six_active, stop_text="停止发送")
+
+    def set_motion_buttons(self, *, idle, powered, six_active, stop_text):
+        state, ui = self.display_state, self.ui
+        ui.sendButton.setText(stop_text if state.streaming else "开始发送")
+        for btn in (ui.mitButton, ui.pvButton):
+            btn.setEnabled((idle and set(JOINTS) <= state.verified) or powered)
+        ui.gravityButton.setEnabled(six_active)
+        ui.gravityButton.setText("关闭重力补偿" if state.gravity else "开启重力补偿")
+        ui.homeButton.setEnabled(six_active)
+        for node, button, (mode, _) in zip(JOINTS, self.lock_buttons, state.motors):
+            button.setEnabled(powered and mode in ("MIT", "PV"))
+            button.setText(f"J{node} 释放" if mode == "PV" and node in state.owned else f"J{node} 锁定")
+
     def refresh_master_display(self):
         state = self.display_state
         available = state is not None and state.opened and not state.faulted
@@ -186,7 +198,10 @@ class MainWindow(QtWidgets.QMainWindow):
         if feedback != self.last_feedback:
             self.show_feedback(feedback)
             self.last_feedback = feedback
-        commands = state.commands if available else (None,) * len(JOINTS)
+        self.show_commands(state if available else None, feedback)
+
+    def show_commands(self, state, feedback):
+        commands = state.commands if state is not None else (None,) * len(JOINTS)
         for node, (mode, _), value in zip(JOINTS, feedback, commands):
             unit = "rad" if mode == "PV" else "N·m"
             self.ui.anglesTable.item(node - 1, 4).setText("—" if value is None else f"{value:.3f} {unit}")

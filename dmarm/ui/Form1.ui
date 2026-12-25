@@ -1329,7 +1329,7 @@ QHeaderView::section { background: #eaf0f3; padding: 4px; border: none; color: #
   <customwidget>
    <class>ArmView</class>
    <extends>QOpenGLWidget</extends>
-   <header>dmarm.ui.ArmView</header>
+   <header>.ArmView</header>
   </customwidget>
  </customwidgets>
  <resources />

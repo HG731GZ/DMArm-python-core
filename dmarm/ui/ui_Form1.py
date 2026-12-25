@@ -793,4 +793,4 @@ class Ui_Form1(object):
         self.axesLegend.setText(_translate("Form1", "世界 / 末端　<b style=\"color:#b33c32\">X</b>　<b style=\"color:#25763f\">Y</b>　<b style=\"color:#345db2\">Z</b>"))
         self.monitorGroup.setTitle(_translate("Form1", "CAN FD 收发记录"))
         self.frameLog.setPlaceholderText(_translate("Form1", "显示 CAN FD 查询、原始回包及控制记录"))
-from dmarm.ui.ArmView import ArmView
+from .ArmView import ArmView
