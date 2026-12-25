@@ -147,10 +147,16 @@ class DMMotor:
         self.rad_per_position_code = position / 32768
         self.reset_velocity_filter()
         self.output_limit = min(self.configured_output_limit, torque)
-        self.min_torque_code = ceil(self.torque_scale(-self.output_limit))
-        self.max_torque_code = floor(self.torque_scale(self.output_limit))
-        if self.min_torque_code > self.max_torque_code:
+        self.min_torque_code, self.max_torque_code = self.torque_bounds(self.output_limit)
+
+    def torque_bounds(self, limit):
+        """将电机侧总力矩上限（N·m）向内取整为本机量程内的 12 位 MIT 码区间。"""
+        if not 0 < limit <= self.output_limit:
+            raise ValueError(f"ID {self.node} 所设限矩超出电机输出范围")
+        lo, hi = ceil(self.torque_scale(-limit)), floor(self.torque_scale(limit))
+        if lo > hi:
             raise ValueError(f"ID {self.node} 输出上限内没有可发送的 MIT 力矩码")
+        return lo, hi
 
     def reset_velocity_filter(self):
         """位置原点或量程重新确定后，从下一个反馈位置重新起算。"""
@@ -260,9 +266,15 @@ class DMMotor:
             return self.torque_value(((data[6] & 15) << 8) | data[7])
         return struct.unpack_from("<f", data)[0]
 
-    def encode_mit(self, position, velocity, torque, kp, kd):
-        """按电机协议量程编码 MIT 目标，返回八字节载荷。"""
-        return self._pack_mit(position, velocity, self.torque_code(torque), kp, kd)
+    def encode_mit(self, position, velocity, torque, kp, kd, *, torque_bounds=None):
+        """编码 MIT 目标。可用当前电机的 torque_bounds 结果进一步限制总力矩字段。"""
+        code = self.torque_code(torque)
+        if torque_bounds is not None:
+            lo, hi = torque_bounds
+            if not self.min_torque_code <= lo <= hi <= self.max_torque_code:
+                raise ValueError(f"ID {self.node} MIT 力矩码区间超出输出范围")
+            code = max(lo, min(hi, code))
+        return self._pack_mit(position, velocity, code, kp, kd)
 
     def encode_mit_offset(self, base_torque, offset, offset_limit):
         """在基础力矩上叠加增量，量化后的 MIT 力矩码差也受增量上限约束。"""

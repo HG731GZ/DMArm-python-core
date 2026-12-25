@@ -18,6 +18,24 @@ PRIORITY = {"stop": 1, "disable": 2, "disable_all": 3, "close": 4}
 
 
 @dataclass(frozen=True)
+class JointSample:
+    """同一轮 J1～J6 的反馈和各自的主机接收时刻，单位 s。"""
+
+    feedback: tuple
+    times: tuple
+
+    @property
+    def sampled_at(self):
+        """六轴反馈收齐的时刻。"""
+        return max(self.times)
+
+    @property
+    def oldest_at(self):
+        """最早的反馈时刻，用于限定整批指令的有效期。"""
+        return min(self.times)
+
+
+@dataclass(frozen=True)
 class Snapshot:
     opened: bool
     pendant_connected: bool
@@ -133,12 +151,16 @@ class CanWorker(Thread):
             state = replace(self.state, busy=bool(self.current or self.pending))
         return state.with_fresh_tool_feedback(self.bus.timeout), messages
 
+    def allow_latest_motion(self, state):
+        """扩展状态必须与已发布的指令同批时，派生控制线程可返回 False。"""
+        return True
+
     def latest_state(self):
         """只读最近确认的状态，不取走事件。周期指令已过期时返回 None。"""
         state = self.state
         if not state.streaming or not state.command_until:
             return state.with_fresh_tool_feedback(self.bus.timeout)
-        latest = self.bus.latest_motion(state.cycles)
+        latest = self.bus.latest_motion(state.cycles) if self.allow_latest_motion(state) else None
         if latest is not None:
             command, cycles, hz, tx, rx, failed, tool_present, records = latest
             motors = tuple((MODE_NAMES.get(mode, "—"), fb) for mode, fb, _ in records)
@@ -326,6 +348,12 @@ class CanWorker(Thread):
             motor = motors[node]
             torque = max(-motor.output_limit, min(motor.output_limit, gravity[node - 1]))
             self.targets[node] = motor.command_id, motor.encode_mit(0, 0, torque, 0, 0)
+
+    def current_joint_sample(self):
+        """在控制线程确认六轴反馈后读取同一轮样本，不触发收发或刷新。"""
+        motors = self.bus.motors
+        return JointSample(tuple(motors[n].feedback for n in JOINTS),
+                           tuple(motors[n].feedback_at for n in JOINTS))
 
     def refresh_cycle_feedback(self):
         """接收最近已确认的整轮反馈，返回指令依据的最早采样时刻。"""

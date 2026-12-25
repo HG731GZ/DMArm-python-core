@@ -60,7 +60,14 @@ model = ArmModel.from_urdf(ARM_MODEL_URDF)
 - `create_joint_can_bus` 接受使用方的标定文件路径。`create_raw_can_bus` 省去速度零偏校正，可指定位置估速参数和派生自 `CanSession` 的会话类。会话类定义在模块顶层，供 Windows 收发子进程导入。逐帧记录可在子进程中设置 `self.bus.on_feedback`，回调接收电机对象。
 - 派生自 `CanWorker` 的控制线程可重写 `make_snapshot` 追加状态字段，在 `cycle` 中依次调用 `refresh_cycle_feedback()`、计算目标、`send_targets(sampled_at, ...)`。可用 `expires_at` 指定更早的 `perf_counter()` 截止时刻（秒），用 `wait_applied=True` 等待本批实际收发确认。
 - 需要六轴 MIT 超速保护时，启动前调用 `bus.device.set_joint_speed_limits(limits, Robot_UR.ratio)` 设置六轴限速（rad/s），在相应批次传 `guard_mit_speed=True`。收发进程在首帧前及每帧状态反馈时核对速度，越限时递增 `bus.latest.overspeed_generation`、整批下发失能并逐轴回读。未指定的批次沿用原控制流程。
-- `ArmModel.dh6_jacobian_t(q_dh)` 返回 DH6 局部雅可比转置。`DMMotor.encode_mit_offset(base_torque, offset, offset_limit)` 将基础力矩和有界增量编码为零增益 MIT 指令，三个参数均为电机侧 N·m。
+- `ArmModel.dh6_jacobian_t(q_dh)` 返回 DH6 局部雅可比转置。
+
+### 扩展六轴控制
+
+- 每次回读电机量程后，可按轴调用 `bounds = motor.torque_bounds(limit)` 计算向内取整的 MIT 力矩码区间。`limit` 是正的电机侧总力矩上限（N·m），不得超过电机软件输出上限。零增益控制用 `motor.encode_mit(0, 0, torque, 0, 0, torque_bounds=bounds)` 限制包含前馈的总指令。省略关键字时沿用电机原有输出范围。`encode_mit_offset(base_torque, offset, offset_limit)` 仍限制相对基础力矩的增量。
+- 在控制线程确认六轴反馈后调用 `current_joint_sample()`，可读取同一轮 `JointSample`。按 J1～J6 排列的 `feedback` 和 `times` 分别保存电机反馈和主机接收时刻（s）。`sampled_at` 为收齐时刻，`oldest_at` 为最早反馈时刻。逐轴积分用各自的时间差，整批指令有效期从 `oldest_at` 起算。
+- `latest_state()` 默认用较新的已确认收发结果刷新运动数据。若业务状态与指令必须保持同批，可在派生线程中重写 `allow_latest_motion(state)` 并在相应阶段返回 `False`。原有的指令过期和示教器反馈时限检查仍生效。
+- `ArmController.checked_motor_targets(angles, motors)` 将六轴 DH 角（rad）换算成按节点编号索引的电机位置并核对量程。`ArmController.motor_gravity(angles)` 根据同一组 DH 角返回应用逐轴开关和倍率后的电机重力矩（N·m）。
 
 ## 维护
 

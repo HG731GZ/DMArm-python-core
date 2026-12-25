@@ -22,7 +22,11 @@ class ArmController:
 
     def motor_home(self, motors):
         """按原 UR 主端的传动比把预设 DH 角换成电机目标角。"""
-        targets = self.motor_targets(self.home)
+        return self.checked_motor_targets(self.home, motors)
+
+    def checked_motor_targets(self, angles, motors):
+        """将六轴 DH 目标角（rad）换算为电机角，并逐轴核对位置量程。"""
+        targets = self.motor_targets(angles)
         for node, target in targets.items():
             if abs(target) > motors[node].max_position:
                 raise ValueError(f"J{node} 目标超出电机位置量程")
@@ -34,4 +38,8 @@ class ArmController:
 
     def gravity_commands(self, feedback):
         angles = Robot_UR.motor2dh([f.position for f in feedback])
+        return self.motor_gravity(angles)
+
+    def motor_gravity(self, angles):
+        """由六轴 DH 角（rad）计算应用补偿倍率和轴开关后的电机重力矩（N·m）。"""
         return self.arm_model.motor_gravity(angles) * self.gravity_gain * self.gravity_axes
