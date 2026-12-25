@@ -1,7 +1,7 @@
 """主端和独立工具共用的 CAN FD 通道配置。"""
 
-from dmarm import PROJECT_DIR
-from .CanProcess import CanProcessBus
+from .. import PROJECT_DIR
+from .CanProcess import CanProcessBus, CanSession
 from .DMMotor import LIMITS, MOTOR_MODELS, MotorVelocityCorrection
 from .PositionVelocity import PositionVelocityFilter, VelocityFilterParameters
 from .USBCANFD import USBCANFD
@@ -25,16 +25,21 @@ POSITION_VELOCITY_PROFILES = {
 VELOCITY_CALIBRATION_FILE = PROJECT_DIR / "config" / "velocity_calibration.json"
 
 
-def create_joint_can_bus(calibration_path, apply_correction, *, raw_velocity=False):
-    """为六关节控制和静止标定创建独立的 CAN FD 收发进程。"""
+def create_raw_can_bus(session_type=CanSession, *, velocity_profiles=None):
+    """创建无速度零偏校正的通道，独立工具可指定收发会话和位置估速参数。"""
     device = USBCANFD(ZLG_SDK_DIR, CANFD_DEVICE_INDEX, CANFD_CHANNEL_INDEX,
                       QUERY_TIMEOUT_S, joint_torque_limits=MOTOR_OUTPUT_TORQUE_LIMIT_NM)
-    bus = CanProcessBus(device, CAN_CYCLE_DELAY_S, TOOL_UPDATE_CYCLES, CAN_COMMAND_MAX_AGE_S)
-    if raw_velocity:
-        return bus
-    for motor, model in zip(device.motors.values(), MOTOR_MODELS):
-        motor.velocity_filter = PositionVelocityFilter(POSITION_VELOCITY_PROFILES[model])
-    if apply_correction or calibration_path.exists():
+    if velocity_profiles is not None:
+        for motor, model in zip(device.motors.values(), MOTOR_MODELS):
+            motor.velocity_filter = PositionVelocityFilter(velocity_profiles[model])
+    return CanProcessBus(device, CAN_CYCLE_DELAY_S, TOOL_UPDATE_CYCLES, CAN_COMMAND_MAX_AGE_S, session_type)
+
+
+def create_joint_can_bus(calibration_path, apply_correction, *, raw_velocity=False, session_type=CanSession):
+    """为六关节控制加载同一套估速参数和实机速度零偏。"""
+    profiles = None if raw_velocity else POSITION_VELOCITY_PROFILES
+    bus = create_raw_can_bus(session_type, velocity_profiles=profiles)
+    if not raw_velocity and (apply_correction or calibration_path.exists()):
         joints = range(1, 7)
         corrections = MotorVelocityCorrection.load_axes(calibration_path, joints)
         for node, correction in zip(joints, corrections):

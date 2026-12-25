@@ -8,9 +8,9 @@ from struct import Struct
 from time import perf_counter
 from typing import NamedTuple
 
-from dmarm.WinCycleTimer import WinCycleTimer
+from ..WinCycleTimer import WinCycleTimer
 from .DMMotor import Feedback, MODE_NAMES, Read
-from .USBCANFD import DisableResult, OperationInterrupted
+from .USBCANFD import DisableResult, JointOverspeed, OperationInterrupted
 from .zlgcan import ZlgError
 
 
@@ -20,6 +20,7 @@ class CycleCommand(NamedTuple):
     expires_at: float
     submitted_at: float
     targets: tuple  # 节点、已确认模式和已编码的 CAN FD 帧
+    guard_mit_speed: bool = False  # 受限 MIT 批次在首帧前和后续每轮均检查六轴速度
 
 
 class CanProcessLost(RuntimeError):
@@ -44,6 +45,8 @@ class LatestFeedback:
     def __init__(self, context):
         self.data = context.RawArray("c", IMAGE_SIZE)
         self.lock = context.Lock()
+        # 仅 CAN 进程递增。调用方可在失能回读完成前得知本次越限。
+        self.overspeed_generation = context.RawValue("I", 0)
 
     def publish(self, image):
         # 读端复制上一批时跳过此次覆盖，CAN 立即继续下一轮。
@@ -94,7 +97,7 @@ class CanSession:
         self.connection.send((status, value, image if image is not None else self.image(), logs))
 
     def reply_error(self, error, logs=()):
-        self.reply("error", str(error), logs)
+        self.reply("overspeed" if isinstance(error, JointOverspeed) else "error", str(error), logs)
 
     def check_epoch(self):
         if self.request_epoch != self.epoch.value:
@@ -132,10 +135,16 @@ class CanSession:
         self.active = command
         self.accepted_at = perf_counter()
         self.accepted_round = self.rounds
-        self.guard_until = command.sampled_at + self.max_age
+        self.guard_until = min(command.sampled_at + self.max_age, command.expires_at)
         self.sequence = command.sequence
         self.joint_frames = tuple(frame for node, _, frame in command.targets if node != 7)
         self.all_frames = tuple(frame for _, _, frame in command.targets)
+        if command.guard_mit_speed:
+            if tuple(node for node, mode, _ in command.targets if node != 7 and mode == 1) != (1, 2, 3, 4, 5, 6):
+                raise ZlgError("启用关节限速需要六轴 MIT 批次")
+            # 首批受限指令下发前也要核对当前六轴，已超速时直接失能。
+            for node in self.joint_expected:
+                self.bus.check_joint_speed(self.bus.motors[node])
         self.check_cycle("接管新指令时")
 
     def exchange_cycle(self):
@@ -144,16 +153,19 @@ class CanSession:
         with_tool = 7 in self.expected and (not self.joint_frames or tool_due)
         frames = self.all_frames if with_tool else self.joint_frames
         sent = perf_counter()
+        check_speed = self.bus.check_joint_speed if self.active.guard_mit_speed else None
         if self.joint_expected and 7 in self.expected:
             expected = self.joint_expected
             replies = self.bus.exchange_joint_feedback(frames, expected, self.check_cycle,
-                                                       tool_requested=with_tool, queued=self.queued)
+                                                       tool_requested=with_tool, queued=self.queued,
+                                                       check_feedback=check_speed)
             tool_fb = self.bus.motors[7].feedback
             if self.bus.tool_present and tool_fb is not None and tool_fb.status != 1:
                 raise ZlgError(f"ID 7 反馈退出使能：{tool_fb.status_text}")
         else:
             expected = self.expected
-            replies = self.bus.exchange(frames, expected, self.check_cycle, queued=self.queued)
+            replies = self.bus.exchange(frames, expected, self.check_cycle, queued=self.queued,
+                                        check_feedback=check_speed)
         finished = perf_counter()
         try:
             self.check_cycle("本轮回包已收齐")
@@ -177,17 +189,20 @@ class CanSession:
         self.next_send = finished + self.delay
         return with_tool and (7, Read.STATUS) in replies
 
-    def disarm(self, nodes, coherent, log):
-        result = self.bus.disable_nodes(nodes, coherent, log)
+    def disarm(self, nodes, coherent, log, *, batch=False):
+        result = self.bus.disable_nodes(nodes, coherent, log, batch=batch)
         self.owned.difference_update(result.nodes - result.uncertain)
         return result
 
     def stop_on_error(self, error):
+        overspeed = isinstance(error, JointOverspeed)
+        if overspeed:
+            self.latest.overspeed_generation.value += 1
         self.active = None
         self.guard_until = None
         self.streaming = False
         logs = []
-        result = self.disarm(self.owned.copy(), self.coherent, logs.append)
+        result = self.disarm(self.owned.copy(), self.coherent, logs.append, batch=overspeed)
         self.trip = error, result, logs
 
     def start_cycles(self, queued, nodes, capture_window=None):
@@ -358,9 +373,9 @@ class CanSession:
             awaiting = False
 
 
-def run_can(bus, connection, epoch, latest, delay, tool_interval, max_age):
+def run_can(bus, connection, epoch, latest, delay, tool_interval, max_age, session_type=CanSession):
     """在子进程内独占设备，控制端意外退出时对仍托管的节点执行失能回读。"""
-    session = CanSession(bus, connection, epoch, latest, delay, tool_interval, max_age)
+    session = session_type(bus, connection, epoch, latest, delay, tool_interval, max_age)
     try:
         with ExitStack() as resources:
             timer = None
@@ -385,12 +400,13 @@ def run_can(bus, connection, epoch, latest, delay, tool_interval, max_age):
 
 
 class CanProcessBus:
-    def __init__(self, device, cycle_delay, tool_update_cycles, command_max_age):
+    def __init__(self, device, cycle_delay, tool_update_cycles, command_max_age, session_type=CanSession):
         if not isfinite(cycle_delay) or cycle_delay < 0 or not isfinite(command_max_age) or command_max_age <= 0:
             raise ValueError("CAN 轮间等待须非负，指令有效期须为正的有限秒数")
         if type(tool_update_cycles) is not int or tool_update_cycles < 1:
             raise ValueError("夹钳发送间隔必须为正整数（轮）")
         self.device = device
+        self.session_type = session_type
         self.motors = device.motors
         self.timeout = device.timeout
         self.cycle_delay, self.tool_update_cycles = cycle_delay, tool_update_cycles
@@ -473,6 +489,8 @@ class CanProcessBus:
                 log(message)
         if status == "interrupted":
             raise OperationInterrupted()
+        if status == "overspeed":
+            raise JointOverspeed(value)
         if status == "error":
             raise ZlgError(value)
         if op == "cycle":
@@ -483,7 +501,8 @@ class CanProcessBus:
         self.connection, child = self.context.Pipe()
         self.process = self.context.Process(name="DMArm-CAN-FD", target=run_can,
                                             args=(self.device, child, self.epoch, self.latest,
-                                                  self.cycle_delay, self.tool_update_cycles, self.command_max_age))
+                                                  self.cycle_delay, self.tool_update_cycles, self.command_max_age,
+                                                  self.session_type))
         try:
             self.process.start()
         except (OSError, RuntimeError) as error:
@@ -541,11 +560,18 @@ class CanProcessBus:
         data = bytes([0xFF] * 7 + [code])
         self.exchange([(self.motors[node].command_id, data)], {node: Read.STATUS}, checkpoint, log)
 
-    def cycle(self, targets, sampled_at, *, wait_applied):
+    def cycle(self, targets, sampled_at, *, wait_applied, expires_at=None, guard_mit_speed=False):
+        """调用方可缩短本批指令的有效期，或为六轴 MIT 目标开启逐帧限速。"""
+        deadline = sampled_at + self.command_max_age
+        if expires_at is not None:
+            if not isfinite(expires_at):
+                raise ValueError("周期指令的截止时间须为有限值")
+            deadline = min(deadline, expires_at)
+        if guard_mit_speed and self.device.joint_speed_limits is None:
+            raise ValueError("请先配置六轴关节限速")
         self.sequence += 1
         frames = tuple((n, self.motors[n].mode, frame) for n, frame in sorted(targets.items()))
-        expires_at = sampled_at + self.command_max_age
-        command = CycleCommand(self.sequence, sampled_at, expires_at, perf_counter(), frames)
+        command = CycleCommand(self.sequence, sampled_at, deadline, perf_counter(), frames, guard_mit_speed)
         previous, self.submitted = self.submitted, command
         with_tool = self.request("cycle", (command, wait_applied))
         self.confirmed = command if self.applied == command.sequence else previous

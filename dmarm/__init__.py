@@ -3,3 +3,4 @@
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
+ARM_MODEL_URDF = PROJECT_DIR / "ur_master_arm_compact" / "ur_master_arm_compact.urdf"

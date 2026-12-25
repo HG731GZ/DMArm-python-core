@@ -35,15 +35,19 @@ class WinCycleTimer:
         if not self.timer:
             raise C.WinError(C.get_last_error())
 
-    def wait_until(self, deadline):
+    def arm_until(self, deadline):
+        """按单调时钟设置到期时间，已到期则无需等待。"""
         remaining = deadline - perf_counter()
         if remaining <= 0:
-            return
+            return False
         # 负值为相对到期时间，单位 100 ns；每次按本轮剩余时间设置一次。
         due = C.c_longlong(-ceil(remaining * 10_000_000))
         if not set_timer(self.timer, C.byref(due), 0, None, None, False):
             raise C.WinError(C.get_last_error())
-        if wait_single(self.timer, INFINITE) == 0xFFFFFFFF:
+        return True
+
+    def wait_until(self, deadline):
+        if self.arm_until(deadline) and wait_single(self.timer, INFINITE) == 0xFFFFFFFF:
             raise C.WinError(C.get_last_error())
 
     def close(self):

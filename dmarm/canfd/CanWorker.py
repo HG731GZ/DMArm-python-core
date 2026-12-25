@@ -8,7 +8,7 @@ from time import monotonic, perf_counter
 
 from .CanProcess import CanProcessLost
 from .DMMotor import MODE_NAMES, Read
-from .USBCANFD import OperationInterrupted
+from .USBCANFD import JointOverspeed, OperationInterrupted
 from .zlgcan import ZlgError
 
 JOINTS = tuple(range(1, 7))
@@ -106,10 +106,14 @@ class CanWorker(Thread):
     def active_uncertain(self):
         return self.uncertain.intersection(self.active_nodes)
 
+    def make_snapshot(self, *fields):
+        """派生控制线程可在同一次发布中附加业务状态。"""
+        return Snapshot(*fields)
+
     def publish(self):
         with self.cv:
             active = frozenset(self.active_nodes)
-            self.state = Snapshot(
+            self.state = self.make_snapshot(
                 self.bus.started, self.pendant_connected, bool(self.current or self.pending), self.first_read,
                 active, active & self.verified, active & self.owned, active & self.uncertain,
                 self.streaming, self.controller.gravity_on,
@@ -323,14 +327,23 @@ class CanWorker(Thread):
             torque = max(-motor.output_limit, min(motor.output_limit, gravity[node - 1]))
             self.targets[node] = motor.command_id, motor.encode_mit(0, 0, torque, 0, 0)
 
-    def cycle(self):
+    def refresh_cycle_feedback(self):
+        """接收最近已确认的整轮反馈，返回指令依据的最早采样时刻。"""
         if self.bus.refresh_latest():
             self.confirm_cycle(self.joint_feedback)
-        sampled_at = min(self.bus.motors[n].feedback_at for n in (self.joint_feedback or self.targets))
-        self.update_mit_targets()
+        return min(self.bus.motors[n].feedback_at for n in (self.joint_feedback or self.targets))
+
+    def send_targets(self, sampled_at, *, expires_at=None, guard_mit_speed=False, wait_applied=False):
+        """提交当前目标。人工操作和要求等待的批次均在实际收发确认后返回。"""
         self.checkpoint()
-        has_tool = self.bus.cycle(self.targets, sampled_at, wait_applied=bool(self.current))
+        has_tool = self.bus.cycle(self.targets, sampled_at, wait_applied=bool(self.current) or wait_applied,
+                                  expires_at=expires_at, guard_mit_speed=guard_mit_speed)
         self.confirm_cycle(self.targets if has_tool else self.joint_feedback)
+
+    def cycle(self):
+        sampled_at = self.refresh_cycle_feedback()
+        self.update_mit_targets()
+        self.send_targets(sampled_at)
 
     def check_enabled_feedback(self, nodes):
         for node in nodes:
@@ -338,9 +351,9 @@ class CanWorker(Thread):
             if fb.status != 1:
                 raise ZlgError(f"ID {node} 反馈退出使能：{fb.status_text}")
 
-    def stop(self):
+    def stop(self, *, confirm_last=False):
         has_mit = any(self.bus.motors[n].mode == 1 for n in JOINTS)
-        if self.streaming and (has_mit or not self.bus.applied):
+        if self.streaming and (confirm_last or has_mit or not self.bus.applied):
             # 停发前确认末批 MIT 输出或换模后的首批持位目标。
             self.cycle()
         self.bus.request("stop")
@@ -635,7 +648,7 @@ class CanWorker(Thread):
                     self.report(f"{message}；{self.message}")
                 else:
                     self.report(message)
-                if not command and not self.streaming:
+                if not command and not self.streaming and not isinstance(error, JointOverspeed):
                     self.faulted = True
             with self.cv:
                 self.current = None

@@ -3,7 +3,7 @@
 from math import pi
 import sys
 
-from dmarm import PROJECT_DIR
+from dmarm import ARM_MODEL_URDF
 from dmarm.canfd.CanConfig import VELOCITY_CALIBRATION_FILE, create_joint_can_bus
 from dmarm.canfd.CanWorker import CanWorker
 from dmarm.control.ArmController import ArmController
@@ -14,7 +14,7 @@ CANFD_USE_TX_QUEUE = True  # CAN FD 周期发送方式，True 为队列发送，
 POSE_PERIOD_S = 0.10  # 连续读取失能姿态的轮间隔，单位 s
 UI_REFRESH_MS = 10  # 界面快照刷新间隔，单位 ms
 POSE_DISPLAY_MS = 50  # 姿态图、关节表及电机反馈的显示间隔，单位 ms
-ARM_MODEL_PATH = PROJECT_DIR / "ur_master_arm_compact" / "ur_master_arm_compact.urdf"  # 示教器装配模型
+ARM_MODEL_PATH = ARM_MODEL_URDF  # 示教器装配模型
 PYTHON_SWITCH_INTERVAL_S = 0.00025  # 主进程中控制和界面线程的切换间隔，单位 s
 
 # 按 J1～J6 排列，False 关闭该轴的重力分量，重启主窗生效。

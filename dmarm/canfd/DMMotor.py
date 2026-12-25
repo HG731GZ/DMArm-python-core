@@ -262,7 +262,19 @@ class DMMotor:
 
     def encode_mit(self, position, velocity, torque, kp, kd):
         """按电机协议量程编码 MIT 目标，返回八字节载荷。"""
-        torque_code = self.torque_code(torque)
+        return self._pack_mit(position, velocity, self.torque_code(torque), kp, kd)
+
+    def encode_mit_offset(self, base_torque, offset, offset_limit):
+        """在基础力矩上叠加增量，量化后的 MIT 力矩码差也受增量上限约束。"""
+        if not isfinite(offset_limit) or offset_limit < 0:
+            raise ValueError("MIT 力矩增量上限须为非负有限值（N·m）")
+        base = self.torque_code(base_torque)
+        total = self.torque_code(base_torque + offset)
+        max_delta = floor(offset_limit * 4095 / (2 * self.max_torque))
+        code = max(base - max_delta, min(base + max_delta, total))
+        return self._pack_mit(0, 0, code, 0, 0)
+
+    def _pack_mit(self, position, velocity, torque_code, kp, kd):
         p = int((position + self.max_position) * 65535 / (2 * self.max_position))
         v = int((velocity + self.max_velocity) * 4095 / (2 * self.max_velocity))
         k = int(kp * 4095 / 500)

@@ -4,7 +4,7 @@ from xml.etree import ElementTree
 
 import numpy as np
 
-from dmarm.control.Robot_UR import CAD_LINKS
+from ..control.Robot_UR import CAD_LINKS
 
 
 STL_FACE = np.dtype([("normal", "<f4", 3), ("vertices", "<f4", (3, 3)), ("attribute", "<u2")])

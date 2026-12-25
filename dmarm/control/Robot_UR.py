@@ -48,7 +48,7 @@ class Robot_UR:
 
 
 class ArmModel:
-    """每个计算线程独立持有示教器装配模型和 Pinocchio 计算数据。"""
+    """每个计算线程独立持有一套装配模型和 Pinocchio 计算数据。"""
 
     @classmethod
     def from_urdf(cls, path):
@@ -84,6 +84,11 @@ class ArmModel:
     def motor_gravity(self, q_dh):
         """由本拍 DH 角求六轴倍率前的电机抗重力矩，单位 N·m。"""
         return self._motor_gravity(self.configuration(q_dh))
+
+    def dh6_jacobian_t(self, q_dh):
+        """计算 DH6 原点在本地坐标系下的雅可比转置，前三列对应力，后三列对应力矩。"""
+        return pin.computeFrameJacobian(self.model, self.data, self.configuration(q_dh),
+                                        self.frame_ids[-1], pin.LOCAL).T
 
     def pose(self, q_dh, dq_dh):
         """从同一配置取得 CAD 世界位姿、控制 DH 位姿及电机力矩的独立快照。"""
